@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <title>Seedtool</title>
-  <link rel="stylesheet" href="page.css?v=0.0.7">
+  <link rel="stylesheet" href="page.css?v=0.0.8">
 </head>
 
 <body style="background-image: url(media/screen-numbers.jpg);" class="bg-top bg-no-repeat bg-cover">
@@ -25,6 +25,12 @@
       <input class="flex-1 rounded" type="text" id="input" placeholder="seedtool arguments..." />
       <input class="flex-none ml-2 bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded" type="button" id="lets-go" value="Go!"/>
     </div>
+    <p class="mt-1 text-sm dark:text-white" id="input-hint">
+      Examples: <code class="whitespace-nowrap">--count 32</code>, <code class="whitespace-nowrap">--groups 2-of-3</code>,
+      <code>--in bip39 word1 word2 ...</code>, <code class="whitespace-nowrap">--help</code>.
+      To enter several items that consist of multiple words each, put every item in quotes:
+      <code>--in sskr "tuna next ..." "tuna next ..."</code>
+    </p>
     <!-- TODO(Jonas): Change background color to something like amber-200 if we detect problems (e.g., not in airplane mode). -->
     <div class="flex mt-4">
       <code class="w-1/4 p-2 dark:text-white font-bold border rounded">hex</code>
@@ -49,7 +55,7 @@
   </div>
 
   <script src="lib/qrcodejs/qrcode.js"></script>
-  <script src="page.js?v=0.0.7"></script>
+  <script src="page.js?v=0.0.8"></script>
 </body>
 
 </html>

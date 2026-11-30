@@ -10,12 +10,12 @@ const { test, expect } = require('@playwright/test');
 // Things that depend on the seedtool version that is compiled into the page.
 const SEEDTOOL = {
   // Arguments for splitting a seed into 3 shares, 2 of which are required.
-  twoOfThree: '--group 2-of-3',
+  twoOfThree: '--groups 2-of-3',
   // Two groups (2-of-3 and 3-of-5), both of which are required.
-  twoGroups: '--group 2-of-3 --group 3-of-5 --group-threshold 2',
+  twoGroups: '--groups 2-of-3 3-of-5 --group-threshold 2',
   // UR types shown in the QR codes, for the seed and for an SSKR share.
-  seedUr: /^ur:crypto-seed\//,
-  shareUr: /^ur:crypto-sskr\//,
+  seedUr: /^ur:envelope\//,
+  shareUr: /^ur:sskr\//,
   // Output for the entropy "test-entropy" and no other arguments.
   deterministic: {
     hex: 'fd03ce4e0ecb8b5806a7980320ed0194',
@@ -36,7 +36,7 @@ const HEX_16_BYTES = /^[0-9a-f]{32}$/;
 const HEX_32_BYTES = /^[0-9a-f]{64}$/;
 const words = (n) => new RegExp(`^[a-z]+( [a-z]+){${n - 1}}$`);
 // An SSKR share in Bytewords: starts with the CBOR tag for SSKR shares.
-const SSKR_SHARE = /^tuna acid epic( [a-z]{4})+$/;
+const SSKR_SHARE = /^tuna next keep( [a-z]{4})+$/;
 
 const OK_BACKGROUND = /bg-blue-200\/50/;
 const ERROR_BACKGROUND = /bg-red-200\/50/;
@@ -106,6 +106,18 @@ test('derives the seed deterministically from the entropy', async ({ page }) => 
   await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
 });
 
+test('runs seedtool when pressing Enter in the input fields', async ({ page }) => {
+  await openPage(page);
+
+  await page.fill('#entropy', 'test-entropy');
+  await page.press('#entropy', 'Enter');
+  await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+
+  await page.fill('#input', '--count 32');
+  await page.press('#input', 'Enter');
+  await expect(output(page, 'hex')).toHaveText([HEX_32_BYTES]);
+});
+
 test('passes arguments to seedtool: --count 32 generates a 256-bit seed', async ({ page }) => {
   await openPage(page);
   await run(page, { args: '--count 32' });
@@ -132,6 +144,55 @@ test('recovers a seed from BIP-39 words', async ({ page }) => {
 
   await expect(output(page, 'hex')).toHaveText([ZERO_SEED.hex]);
   await expect(output(page, 'btw')).toHaveText([ZERO_SEED.btw]);
+  await expect(output(page, 'bip39')).toHaveText([ZERO_SEED.bip39]);
+  await expect(output(page, 'sskr')).toHaveText([SSKR_SHARE]);
+
+  // Quotes around the words are optional.
+  await run(page, { args: `--in bip39 "${ZERO_SEED.bip39}" --count 16` });
+  await expect(output(page, 'hex')).toHaveText([ZERO_SEED.hex]);
+});
+
+test('gives the same result for multi-word input with and without quotes', async ({ page }) => {
+  const mnemonic = 'shallow negative cover plunge tongue evil orphan already impulse attitude tunnel affair';
+  const results = [];
+  await openPage(page);
+
+  for (const args of [`--in bip39 ${mnemonic}`, `--in bip39 "${mnemonic}"`, `--in=bip39 '${mnemonic}'`]) {
+    // Other entropy in between, so that the output is known to be new.
+    await run(page, { entropy: 'other-entropy' });
+    await expect(output(page, 'bip39')).not.toHaveText([mnemonic]);
+
+    await run(page, { args });
+    await expect(output(page, 'bip39')).toHaveText([mnemonic]);
+    await expect(output(page, 'hex')).toHaveText([HEX_16_BYTES]);
+    await expect(output(page, 'btw')).toHaveText([/^silk brag kite /]);
+    await expect(output(page, 'sskr')).toHaveText([SSKR_SHARE]);
+    await expect(qrCodes(page)).toHaveCount(2);
+    const result = {};
+    for (const format of ['hex', 'btw', 'sskr']) result[format] = await output(page, format).allTextContents();
+    result.qr = await qrCodes(page).locator('.qr-text').allTextContents();
+    results.push(result);
+  }
+
+  expect(results[1]).toEqual(results[0]);
+  expect(results[2]).toEqual(results[0]);
+});
+
+test('reports a quote without a matching closing quote', async ({ page }) => {
+  await openPage(page);
+  await run(page, { args: `--in bip39 "${ZERO_SEED.bip39}` });
+
+  for (const format of ['hex', 'btw', 'bip39', 'sskr']) {
+    await expect(outputBox(page, format)).toHaveClass(ERROR_BACKGROUND);
+    await expect(page.locator(`#output-${format}`)).toContainText('without a matching closing quote');
+  }
+  await expect(qrCodes(page)).toHaveCount(0);
+});
+
+test('explains how to enter multi-word input', async ({ page }) => {
+  await openPage(page);
+  await expect(page.locator('#input-hint')).toContainText('--in bip39 word1 word2');
+  await expect(page.locator('#input-hint')).toContainText('put every item in quotes');
 });
 
 test('splits the seed into SSKR shares', async ({ page }) => {
@@ -145,6 +206,44 @@ test('splits the seed into SSKR shares', async ({ page }) => {
   // The group option only applies to SSKR; the other formats are unaffected.
   await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
   await expect(output(page, 'bip39')).toHaveText([SEEDTOOL.deterministic.bip39]);
+});
+
+test('generates the same SSKR shares for the same entropy', async ({ page }) => {
+  await openPage(page);
+
+  await run(page, { args: SEEDTOOL.twoOfThree });
+  await expect(output(page, 'sskr')).toHaveCount(3);
+  const shares = await output(page, 'sskr').allTextContents();
+
+  await run(page, { entropy: 'other-entropy', args: SEEDTOOL.twoOfThree });
+  await expect(output(page, 'sskr')).toHaveCount(3);
+  await expect(output(page, 'sskr')).not.toHaveText(shares);
+
+  await run(page, { args: SEEDTOOL.twoOfThree });
+  await expect(output(page, 'sskr')).toHaveText(shares);
+});
+
+test('recovers a seed from SSKR shares', async ({ page }) => {
+  await openPage(page);
+  await run(page, { args: SEEDTOOL.twoOfThree });
+  await expect(qrCodes(page)).toHaveCount(4);
+  const shares = await qrCodes(page).locator('.qr-text').allTextContents();
+
+  // Two of the three shares are enough.
+  await run(page, { entropy: 'other-entropy', args: `--in sskr ${shares[1]} ${shares[3]}` });
+  await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+  await expect(output(page, 'bip39')).toHaveText([SEEDTOOL.deterministic.bip39]);
+
+  // Shares in Bytewords consist of several words, and need quotes.
+  await run(page, { args: SEEDTOOL.twoOfThree });
+  await expect(output(page, 'sskr')).toHaveCount(3);
+  const wordShares = await output(page, 'sskr').allTextContents();
+  await run(page, { entropy: 'other-entropy', args: `--in sskr "${wordShares[0]}" "${wordShares[2]}"` });
+  await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+
+  // One share is not.
+  await run(page, { entropy: 'other-entropy', args: `--in sskr ${shares[1]}` });
+  await expect(outputBox(page, 'hex')).toHaveClass(ERROR_BACKGROUND);
 });
 
 test('splits the seed into multiple SSKR groups', async ({ page }) => {
@@ -165,6 +264,18 @@ test('shows the seed and its SSKR shares as QR codes', async ({ page }) => {
   await expect(qrCodes(page)).toHaveCount(4);
   await expect(qrCodes(page).locator('.qr-text')).toHaveText(
     [SEEDTOOL.seedUr, SEEDTOOL.shareUr, SEEDTOOL.shareUr, SEEDTOOL.shareUr]);
+
+  // The QR codes contain the same shares as the text output: a share in
+  // Bytewords is three words for the CBOR tag, the share, and a four-word
+  // checksum. The UR has the same share in minimal Bytewords (the first and
+  // last letter of every word), with its own checksum.
+  const textShares = await output(page, 'sskr').allTextContents();
+  const qrShares = (await qrCodes(page).locator('.qr-text').allTextContents()).slice(1);
+  for (let i = 0; i < 3; ++i) {
+    const shareWords = textShares[i].split(' ').slice(3, -4);
+    const minimal = shareWords.map((word) => word[0] + word[3]).join('');
+    expect(qrShares[i].replace('ur:sskr/', '').slice(0, -8)).toBe(minimal);
+  }
 
   // Only the first QR code is visible at first.
   await expect(qrCodes(page).nth(0)).toBeVisible();
