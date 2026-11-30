@@ -73,6 +73,14 @@ Two things differ from running `seedtool` in a terminal:
   `--in bip39 word1 word2 ...` works without quotes. Inputs that consist of
   several multi-word items need quotes: `--in sskr "tuna next ..." "tuna next ..."`.
 
+Earlier versions of this page used the C++ `seedtool`. Two of its outputs are
+no longer read by the Rust `seedtool`, so the page converts them to equivalent
+formats that are (see `convertLegacyInput` in `page.js`):
+
+- SSKR shares in Bytewords that start with `tuna acid epic` (the old CBOR tag)
+  are passed on as `ur:crypto-sskr`.
+- `ur:crypto-seed` is passed on as `ur:seed`; use it with `--in seed`.
+
 ### Preview locally
 
 The page must be served over HTTP, because browsers won't load WebAssembly from `file://`.

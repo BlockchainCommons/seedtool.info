@@ -325,6 +325,53 @@ test('recovers a seed from SSKR shares', async ({ page }) => {
   await expect(outputBox(page, 'hex')).toHaveClass(ERROR_BACKGROUND);
 });
 
+test('recovers a seed from outputs of the previous (C++) seedtool', async ({ page }) => {
+  // Outputs of the previous version of this page, for the entropy
+  // "test-entropy" and the arguments "--group 2-of-3".
+  const bytewordsShares = [
+    'tuna acid epic gyro foxy fair able acid able cook list warm kick toil kick task runs swan edge saga easy tent girl jump draw cook girl silk keno',
+    'tuna acid epic gyro foxy fair able acid acid gush keep door help axis race zone limp song gala lava hard keys free huts exit puff user warm tomb',
+    'tuna acid epic gyro foxy fair able acid also love keys jump figs keno zaps poem stub scar taco frog visa monk hard gush aqua echo guru news noon',
+  ];
+  const urShares = [
+    'ur:crypto-sskr/taadecgofyfraeadaeckltwmkktlkktkrssneesaeyttgljpdwckglskko',
+    'ur:crypto-sskr/taadecgofyfraeadadghkpdrhpasrezelpsggalahdksfehsetpfurwmtb',
+    'ur:crypto-sskr/taadecgofyfraeadaoleksjpfskozspmsbsrtofgvamkhdghaaeogunsnn',
+  ];
+  const seedUr = 'ur:crypto-seed/oyadgdzcaxtoglbasbluhdamosmkaxcxweadmwhnzcvoox';
+  await openPage(page);
+
+  const inputs = [
+    `--in sskr "${bytewordsShares[0]}" "${bytewordsShares[1]}"`,
+    `--in sskr "${bytewordsShares[2]}" "${bytewordsShares[0]}"`,
+    `--in sskr ${urShares[0]} ${urShares[2]}`,
+    // Shares from the text output and from QR codes can be combined.
+    `--in sskr "${bytewordsShares[1]}" ${urShares[2]}`,
+    `--in seed ${seedUr}`,
+    `--in btw ${SEEDTOOL.deterministic.btw}`,
+    `--in bip39 ${SEEDTOOL.deterministic.bip39}`,
+  ];
+  for (const args of inputs) {
+    await run(page, { entropy: 'other-entropy' });
+    await expect(output(page, 'hex')).not.toHaveText([SEEDTOOL.deterministic.hex]);
+
+    await run(page, { entropy: 'other-entropy', args });
+    await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+    await expect(output(page, 'bip39')).toHaveText([SEEDTOOL.deterministic.bip39]);
+  }
+
+  // A single share is still not enough.
+  await run(page, { entropy: 'other-entropy', args: `--in sskr "${bytewordsShares[0]}"` });
+  await expect(outputBox(page, 'hex')).toHaveClass(ERROR_BACKGROUND);
+});
+
+test('shows which seedtool it uses', async ({ page }) => {
+  await openPage(page);
+  const footer = page.locator('#footer');
+  await expect(footer).toHaveText(/Powered by\s+seedtool-cli\s+v\d+\.\d+\.\d+/);
+  await expect(footer.locator('a')).toHaveAttribute('href', 'https://github.com/BlockchainCommons/seedtool-cli-rust');
+});
+
 test('splits the seed into multiple SSKR groups', async ({ page }) => {
   await openPage(page);
   await run(page, { args: SEEDTOOL.twoGroups });

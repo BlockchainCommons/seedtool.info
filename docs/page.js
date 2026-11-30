@@ -55,6 +55,21 @@ function splitArguments(input) {
     return words;
 }
 
+// Converts input in formats of the previous seedtool (written in C++, and
+// used by earlier versions of this page) that seedtool no longer reads, to
+// equivalent formats that it does read. The data itself is not changed.
+function convertLegacyInput(line) {
+    // An SSKR share in Bytewords with the old CBOR tag ("tuna acid epic")
+    // contains the same data as a ur:crypto-sskr, which seedtool reads. The UR
+    // uses minimal Bytewords: the first and last letter of every word.
+    const words = line.trim().toLowerCase().split(/\s+/);
+    if (/^tuna acid epic( [a-z]{4})+$/.test(words.join(" "))) {
+        return "ur:crypto-sskr/" + words.map(word => word[0] + word[3]).join("");
+    }
+    // ur:crypto-seed was renamed to ur:seed.
+    return line.replace(/(^|\s)ur:crypto-seed\//gi, "$1ur:seed/");
+}
+
 // Separates options from the input that seedtool should transform.
 //
 // seedtool takes its input as one single command-line argument (standard
@@ -139,7 +154,7 @@ function parseArguments(input) {
         }
     }
 
-    const joinedInput = inputLines.length ? inputLines.join("\n") : null;
+    const joinedInput = inputLines.length ? inputLines.map(convertLegacyInput).join("\n") : null;
     return {options, input: joinedInput, hasGroups, hasSskrFormat, outputFormat, info};
 }
 
@@ -457,6 +472,12 @@ function initQrCarousel() {
 
 window.addEventListener('load', () => {
     document.getElementById('entropy').value = getEntropy();
+
+    // Prints "seedtool-cli 1.2.3". This needs no real random numbers.
+    runSeedtool(["--version"], new Uint8Array(4096)).then(result => {
+        const version = result.stdout.trim().split(" ").pop();
+        if (result.exitCode == 0) document.getElementById("seedtool-version").textContent = `v${version}`;
+    }).catch(error => console.error(error));
     document.getElementById('lets-go').addEventListener('click', queueGenerate);
     for (const id of ['entropy', 'input']) {
         document.getElementById(id).addEventListener('keydown', event => {
