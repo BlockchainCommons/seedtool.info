@@ -178,6 +178,78 @@ test('gives the same result for multi-word input with and without quotes', async
   expect(results[2]).toEqual(results[0]);
 });
 
+test('shows a single row for the output format chosen with --out', async ({ page }) => {
+  await openPage(page);
+  const defaultRows = page.locator('.default-output');
+  const customRow = page.locator('#custom-output');
+  await expect(defaultRows).toHaveCount(4);
+  await expect(customRow).toBeHidden();
+
+  // Minimal Bytewords: two letters for each of the 16 bytes and 4 checksum bytes.
+  for (const args of ['--out btwm', '--out=btwm', '-o btwm', '-obtwm']) {
+    await run(page, { args });
+    await expect(customRow).toBeVisible();
+    await expect(page.locator('#label-custom')).toHaveText('btwm');
+    await expect(output(page, 'custom')).toHaveText([/^[a-z]{40}$/]);
+    await expect(outputBox(page, 'custom')).toHaveClass(OK_BACKGROUND);
+    for (const row of await defaultRows.all()) await expect(row).toBeHidden();
+    await expect(qrCodes(page)).toHaveCount(0);
+
+    // Without --out, the default rows are back.
+    await run(page);
+    await expect(customRow).toBeHidden();
+    for (const row of await defaultRows.all()) await expect(row).toBeVisible();
+    await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+    await expect(qrCodes(page)).toHaveCount(2);
+  }
+
+  // Output formats that the page also shows by default work as well.
+  await run(page, { args: '--out hex' });
+  await expect(page.locator('#label-custom')).toHaveText('hex');
+  await expect(output(page, 'custom')).toHaveText([SEEDTOOL.deterministic.hex]);
+});
+
+test('shows URs chosen with --out as QR codes', async ({ page }) => {
+  await openPage(page);
+
+  await run(page, { args: '--out envelope' });
+  await expect(output(page, 'custom')).toHaveText([SEEDTOOL.seedUr]);
+  await expect(qrCodes(page).locator('.qr-text')).toHaveText([SEEDTOOL.seedUr]);
+  await expect(qrCodes(page).nth(0).locator('.qr img')).toBeVisible();
+
+  await run(page, { args: `--out sskr --sskr-format ur ${SEEDTOOL.twoOfThree}` });
+  await expect(output(page, 'custom')).toHaveText([SEEDTOOL.shareUr, SEEDTOOL.shareUr, SEEDTOOL.shareUr]);
+  await expect(qrCodes(page).locator('.qr-text')).toHaveText(await output(page, 'custom').allTextContents());
+
+  // SSKR works without specifying groups, like in the default rows.
+  await run(page, { args: '--out sskr' });
+  await expect(output(page, 'custom')).toHaveText([/^ur:envelope\//]);
+  await expect(qrCodes(page)).toHaveCount(1);
+});
+
+test('reports errors for an invalid --out format in a single row', async ({ page }) => {
+  await openPage(page);
+  await run(page, { args: '--out bogus' });
+
+  await expect(page.locator('#label-custom')).toHaveText('bogus');
+  await expect(outputBox(page, 'custom')).toHaveClass(ERROR_BACKGROUND);
+  await expect(page.locator('#output-custom')).toContainText("invalid value 'bogus'");
+  await expect(qrCodes(page)).toHaveCount(0);
+});
+
+test('uses the SSKR format chosen with --sskr-format', async ({ page }) => {
+  await openPage(page);
+  await run(page, { args: `--sskr-format btwm ${SEEDTOOL.twoOfThree}` });
+
+  await expect(output(page, 'sskr')).toHaveText([/^[a-z]+$/, /^[a-z]+$/, /^[a-z]+$/]);
+  await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+  for (const format of ['hex', 'btw', 'bip39', 'sskr']) {
+    await expect(outputBox(page, format)).toHaveClass(OK_BACKGROUND);
+  }
+  // Only the seed remains as QR code, because the shares are not URs.
+  await expect(qrCodes(page).locator('.qr-text')).toHaveText([SEEDTOOL.seedUr]);
+});
+
 test('reports a quote without a matching closing quote', async ({ page }) => {
   await openPage(page);
   await run(page, { args: `--in bip39 "${ZERO_SEED.bip39}` });
@@ -187,6 +259,13 @@ test('reports a quote without a matching closing quote', async ({ page }) => {
     await expect(page.locator(`#output-${format}`)).toContainText('without a matching closing quote');
   }
   await expect(qrCodes(page)).toHaveCount(0);
+
+  // The message appears in the default rows, also after using --out.
+  await run(page, { args: '--out hex' });
+  await expect(page.locator('#custom-output')).toBeVisible();
+  await run(page, { args: '--out "hex' });
+  await expect(page.locator('#custom-output')).toBeHidden();
+  await expect(outputBox(page, 'hex')).toHaveClass(ERROR_BACKGROUND);
 });
 
 test('explains how to enter multi-word input', async ({ page }) => {
@@ -338,11 +417,25 @@ test('reports errors for invalid arguments, and recovers afterwards', async ({ p
 
 test('shows the seedtool documentation for --help', async ({ page }) => {
   await openPage(page);
-  await run(page, { args: '--help' });
 
-  const help = page.locator('#output-hex');
-  await expect(help).toContainText('Usage:');
-  await expect(help).toContainText('--count');
-  await expect(help).toContainText('--deterministic');
-  await expect(outputBox(page, 'hex')).toHaveClass(OK_BACKGROUND);
+  // The help is shown once, instead of the default rows.
+  for (const args of ['--help', '-h', '--out hex --help']) {
+    await run(page, { args });
+    const help = page.locator('#output-custom');
+    await expect(page.locator('#label-custom')).toHaveText('help');
+    await expect(help).toContainText('Usage:');
+    await expect(help).toContainText('--count');
+    await expect(help).toContainText('--deterministic');
+    await expect(outputBox(page, 'custom')).toHaveClass(OK_BACKGROUND);
+    for (const row of await page.locator('.default-output').all()) await expect(row).toBeHidden();
+    await expect(qrCodes(page)).toHaveCount(0);
+
+    await run(page);
+    await expect(page.locator('#custom-output')).toBeHidden();
+    await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+  }
+
+  await run(page, { args: '--version' });
+  await expect(page.locator('#label-custom')).toHaveText('version');
+  await expect(output(page, 'custom')).toHaveText([/^seedtool(-cli)? \d+\.\d+\.\d+$/]);
 });

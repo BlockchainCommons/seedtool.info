@@ -28,25 +28,31 @@
     <p class="mt-1 text-sm dark:text-white" id="input-hint">
       Examples: <code class="whitespace-nowrap">--count 32</code>, <code class="whitespace-nowrap">--groups 2-of-3</code>,
       <code>--in bip39 word1 word2 ...</code>, <code class="whitespace-nowrap">--help</code>.
+      For a single other output format, use <code class="whitespace-nowrap">--out</code>,
+      as in <code class="whitespace-nowrap">--out dice</code>.
       To enter several items that consist of multiple words each, put every item in quotes:
       <code>--in sskr "tuna next ..." "tuna next ..."</code>
     </p>
     <!-- TODO(Jonas): Change background color to something like amber-200 if we detect problems (e.g., not in airplane mode). -->
-    <div class="flex mt-4">
+    <div class="default-output flex mt-4">
       <code class="w-1/4 p-2 dark:text-white font-bold border rounded">hex</code>
       <pre class="w-3/4 bg-blue-200/50 rounded border ml-2 p-2 whitespace-normal break-words"><code id="output-hex"></code></pre>
     </div>
-    <div class="flex mt-4">
+    <div class="default-output flex mt-4">
       <code class="w-1/4 p-2 dark:text-white font-bold border rounded">btw</code>
       <pre class="w-3/4 bg-blue-200/50 rounded border ml-2 p-2 whitespace-normal break-words"><code id="output-btw"></code></pre>
     </div>
-    <div class="flex mt-4">
+    <div class="default-output flex mt-4">
       <code class="w-1/4 p-2 dark:text-white font-bold border rounded">bip39</code>
       <pre class="w-3/4 bg-blue-200/50 rounded border ml-2 p-2 whitespace-normal break-words"><code id="output-bip39"></code></pre>
     </div>
-    <div class="flex mt-4">
+    <div class="default-output flex mt-4">
       <code class="w-1/4 p-2 dark:text-white font-bold border rounded">sskr</code>
       <pre class="w-3/4 bg-blue-200/50 rounded border ml-2 p-2 whitespace-normal break-words"><code id="output-sskr"></code></pre>
+    </div>
+    <div class="flex mt-4" id="custom-output" hidden>
+      <code class="w-1/4 p-2 dark:text-white font-bold border rounded break-words" id="label-custom"></code>
+      <pre class="w-3/4 bg-blue-200/50 rounded border ml-2 p-2 whitespace-normal break-words"><code id="output-custom"></code></pre>
     </div>
     <div class="flex mt-4">
       <code class="w-1/4 p-2 dark:text-white font-bold border rounded">QR</code>

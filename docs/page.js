@@ -3,18 +3,20 @@
 // output format, the same way one would run it in a terminal, and shows what
 // it prints.
 
+// The output formats that are shown by default, one per row, with the options
+// that select them (--out and --sskr-format).
 const OUTPUT_FORMATS = {
-    "hex": ["--out", "hex"],
-    "btw": ["--out", "btw"],
-    "bip39": ["--out", "bip39"],
-    "sskr": ["--out", "sskr", "--sskr-format", "btw"],
+    "hex": {out: "hex"},
+    "btw": {out: "btw"},
+    "bip39": {out: "bip39"},
+    "sskr": {out: "sskr", sskrFormat: "btw"},
 };
 
 // Additional runs whose output is shown as QR codes.
-const QR_FORMATS = {
-    "envelope": ["--out", "envelope"],
-    "sskr": ["--out", "sskr", "--sskr-format", "ur"],
-};
+const QR_FORMATS = [
+    {out: "envelope"},
+    {out: "sskr", sskrFormat: "ur"},
+];
 
 const DEFAULT_SSKR_GROUP = ["--groups", "1-of-1"];
 
@@ -72,13 +74,24 @@ function splitArguments(input) {
 //   with newlines: --in sskr "tuna next ..." "tuna next ..."
 //
 // Returns the options, and the input as one string (null if there is none).
+// Also reports options that affect what the page does: the output format
+// (--out), if given, whether there are --sskr-format or --groups options, and
+// whether seedtool will print its help or version instead of a seed.
 function parseArguments(input) {
     const allWords = splitArguments(input);
     const words = allWords.map(word => word.text);
     const options = [];
     const inputLines = [];
     let hasGroups = false;
+    let hasSskrFormat = false;
+    let outputFormat = null;
+    let info = null;
     let continueLine = false;
+
+    const noteOption = (name, value) => {
+        if (name == "-o" || name == "--out") outputFormat = value;
+        if (name == "-s" || name == "--sskr-format") hasSskrFormat = true;
+    };
 
     const addInput = i => {
         if (allWords[i].quoted || !continueLine) {
@@ -90,7 +103,7 @@ function parseArguments(input) {
     };
 
     const isGroup = word => /^\d+-of-\d+$/.test(word);
-    const isFlag = word => ["-h", "--help", "-V", "--version"].includes(word);
+    const FLAGS = {"-h": "help", "--help": "help", "-V": "version", "--version": "version"};
 
     for (let i = 0; i < words.length; ++i) {
         const word = words[i];
@@ -102,26 +115,44 @@ function parseArguments(input) {
             hasGroups = true;
             options.push(word);
             while (i + 1 < words.length && isGroup(words[i + 1])) options.push(words[++i]);
-        } else if (isFlag(word) || /^--[^=]+=/.test(word) || /^-[^-]./.test(word)) {
-            // An option without a value, or with the value attached.
+        } else if (word in FLAGS) {
+            // An option without a value.
             options.push(word);
+            info ??= FLAGS[word];
+        } else if (/^--[^=]+=/.test(word)) {
+            // --option=value
+            options.push(word);
+            const split = word.indexOf("=");
+            noteOption(word.slice(0, split), word.slice(split + 1));
+        } else if (/^-[^-]./.test(word)) {
+            // -ovalue or -o=value
+            options.push(word);
+            noteOption(word.slice(0, 2), word.slice(2).replace(/^=/, ""));
         } else if (/^-/.test(word)) {
             // An option followed by its value.
             options.push(word);
-            if (i + 1 < words.length) options.push(words[++i]);
+            const value = i + 1 < words.length ? words[++i] : null;
+            if (value !== null) options.push(value);
+            noteOption(word, value ?? "");
         } else {
             addInput(i);
         }
     }
 
-    return {options, input: inputLines.length ? inputLines.join("\n") : null, hasGroups};
+    const joinedInput = inputLines.length ? inputLines.join("\n") : null;
+    return {options, input: joinedInput, hasGroups, hasSskrFormat, outputFormat, info};
 }
 
-function seedtoolArguments(entropy, parsed, formatArguments) {
+// Assembles the arguments for one run of seedtool. The format is one of
+// OUTPUT_FORMATS or QR_FORMATS. Options that the user specified take
+// precedence over those of the format, since seedtool accepts each only once.
+function seedtoolArguments(entropy, parsed, format) {
     const args = [`--deterministic=${entropy}`, ...parsed.options];
+    const out = parsed.outputFormat ?? format.out;
     // seedtool has no default for how to split a seed into shares.
-    if (formatArguments.includes("sskr") && !parsed.hasGroups) args.push(...DEFAULT_SSKR_GROUP);
-    args.push(...formatArguments);
+    if (out == "sskr" && !parsed.hasGroups) args.push(...DEFAULT_SSKR_GROUP);
+    if (parsed.outputFormat === null && format.out) args.push("--out", format.out);
+    if (format.sskrFormat && !parsed.hasSskrFormat) args.push("--sskr-format", format.sskrFormat);
     // The input is a single argument, even if it has several lines. The "--"
     // makes seedtool treat it as input even if it starts with a dash.
     if (parsed.input !== null) args.push("--", parsed.input);
@@ -295,10 +326,18 @@ async function generate() {
     const qrOutput = document.getElementById("output-qr");
     qrOutput.textContent = "";
 
+    // With an --out option, there is a single row for that format instead of
+    // the default ones. The same goes for --help and --version.
+    const showRows = custom => {
+        for (const row of document.querySelectorAll(".default-output")) row.hidden = custom;
+        document.getElementById("custom-output").hidden = !custom;
+    };
+
     let parsed;
     try {
         parsed = parseArguments(document.getElementById("input").value);
     } catch (error) {
+        showRows(false);
         for (const format of Object.keys(OUTPUT_FORMATS)) {
             showOutput(document.getElementById(`output-${format}`), error.message, true);
         }
@@ -306,31 +345,38 @@ async function generate() {
     }
 
     let randomBytes;
-    const run = async formatArguments => {
-        randomBytes ??= await deriveRandomBytes(entropy);
-        return runSeedtool(seedtoolArguments(entropy, parsed, formatArguments), randomBytes);
-    };
-
-    for (const [format, formatArguments] of Object.entries(OUTPUT_FORMATS)) {
-        const element = document.getElementById(`output-${format}`);
+    // Runs seedtool and shows what it prints, in the element if there is one,
+    // and as QR codes if requested.
+    const run = async (format, element, showQrCodes) => {
         try {
-            const result = await run(formatArguments);
-            showOutput(element, result.stdout + result.stderr, result.exitCode != 0);
-        } catch (error) {
-            console.error(error);
-            showOutput(element, String(error), true);
-        }
-    }
-
-    for (const formatArguments of Object.values(QR_FORMATS)) {
-        try {
-            const result = await run(formatArguments);
-            if (result.exitCode != 0) continue;
+            randomBytes ??= await deriveRandomBytes(entropy);
+            const result = await runSeedtool(seedtoolArguments(entropy, parsed, format), randomBytes);
+            if (element) showOutput(element, result.stdout + result.stderr, result.exitCode != 0);
+            if (!showQrCodes || result.exitCode != 0) return;
             for (const line of splitLines(result.stdout)) {
                 if (/^ur:/.test(line)) displayAsQrCode(line);
             }
         } catch (error) {
             console.error(error);
+            if (element) showOutput(element, String(error), true);
+        }
+    };
+
+    if (parsed.info !== null || parsed.outputFormat !== null) {
+        showRows(true);
+        document.getElementById("label-custom").textContent = parsed.info ?? parsed.outputFormat;
+        const element = document.getElementById("output-custom");
+        // The help text is indented.
+        element.parentElement.classList.toggle("whitespace-pre-wrap", parsed.info !== null);
+        element.parentElement.classList.toggle("whitespace-normal", parsed.info === null);
+        await run({}, element, parsed.info === null);
+    } else {
+        showRows(false);
+        for (const [name, format] of Object.entries(OUTPUT_FORMATS)) {
+            await run(format, document.getElementById(`output-${name}`), false);
+        }
+        for (const format of QR_FORMATS) {
+            await run(format, null, true);
         }
     }
 
