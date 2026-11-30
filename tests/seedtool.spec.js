@@ -268,10 +268,76 @@ test('reports a quote without a matching closing quote', async ({ page }) => {
   await expect(outputBox(page, 'hex')).toHaveClass(ERROR_BACKGROUND);
 });
 
-test('explains how to enter multi-word input', async ({ page }) => {
+test('offers examples that run when clicked', async ({ page }) => {
   await openPage(page);
-  await expect(page.locator('#input-hint')).toContainText('--in bip39 word1 word2');
-  await expect(page.locator('#input-hint')).toContainText('put every item in quotes');
+  const examples = page.locator('#examples .example');
+  await expect(examples.first()).toBeHidden();
+  await page.locator('#examples summary').click();
+
+  const count = await examples.count();
+  expect(count).toBeGreaterThan(10);
+  for (let i = 0; i < count; ++i) {
+    const example = examples.nth(i);
+    const args = await example.getAttribute('data-arguments');
+    await page.fill('#entropy', 'test-entropy');
+    await example.click();
+    await expect(page.locator('#input')).toHaveValue(args);
+
+    // Every example works: there is output, and no error.
+    if (/--out|--help/.test(args)) {
+      await expect(page.locator('#custom-output')).toBeVisible();
+      await expect(output(page, 'custom')).not.toHaveCount(0);
+      await expect(outputBox(page, 'custom')).toHaveClass(OK_BACKGROUND);
+    } else {
+      await expect(page.locator('#custom-output')).toBeHidden();
+      const hex = /--count 32/.test(args) ? HEX_32_BYTES : SEEDTOOL.deterministic.hex;
+      await expect(output(page, 'hex')).toHaveText([hex]);
+      for (const format of ['hex', 'btw', 'bip39', 'sskr']) {
+        await expect(output(page, format)).not.toHaveCount(0);
+        await expect(outputBox(page, format)).toHaveClass(OK_BACKGROUND);
+      }
+    }
+
+    // The examples for existing seeds don't depend on the entropy.
+    if (/--in/.test(args)) {
+      await run(page, { entropy: 'other-entropy', args });
+      await expect(output(page, 'hex')).toHaveText([SEEDTOOL.deterministic.hex]);
+    }
+  }
+});
+
+test('asks before an example replaces arguments that the user typed', async ({ page }) => {
+  await openPage(page);
+  await page.locator('#examples summary').click();
+  const example = page.locator('#examples .example', { hasText: '--count 32' });
+  const otherExample = page.locator('#examples .example', { hasText: '--out dice' });
+  const dialogs = [];
+  let accept = false;
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    return accept ? dialog.accept() : dialog.dismiss();
+  });
+
+  // Declining keeps the arguments.
+  await page.fill('#input', '--count 20');
+  await example.click();
+  expect(dialogs).toHaveLength(1);
+  await expect(page.locator('#input')).toHaveValue('--count 20');
+
+  // Accepting replaces them, and runs seedtool.
+  accept = true;
+  await example.click();
+  expect(dialogs).toHaveLength(2);
+  await expect(page.locator('#input')).toHaveValue('--count 32');
+  await expect(output(page, 'hex')).toHaveText([HEX_32_BYTES]);
+
+  // There is nothing to lose when the field contains an example, or nothing.
+  await otherExample.click();
+  await expect(page.locator('#input')).toHaveValue('--out dice');
+  await page.fill('#input', '');
+  await example.click();
+  await expect(page.locator('#input')).toHaveValue('--count 32');
+  expect(dialogs).toHaveLength(2);
 });
 
 test('splits the seed into SSKR shares', async ({ page }) => {

@@ -25,14 +25,88 @@
       <input class="flex-1 rounded" type="text" id="input" placeholder="seedtool arguments..." />
       <input class="flex-none ml-2 bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded" type="button" id="lets-go" value="Go!"/>
     </div>
-    <p class="mt-1 text-sm dark:text-white" id="input-hint">
-      Examples: <code class="whitespace-nowrap">--count 32</code>, <code class="whitespace-nowrap">--groups 2-of-3</code>,
-      <code>--in bip39 word1 word2 ...</code>, <code class="whitespace-nowrap">--help</code>.
-      For a single other output format, use <code class="whitespace-nowrap">--out</code>,
-      as in <code class="whitespace-nowrap">--out dice</code>.
-      To enter several items that consist of multiple words each, put every item in quotes:
-      <code>--in sskr "tuna next ..." "tuna next ..."</code>
-    </p>
+    <details class="mt-1 text-sm dark:text-white" id="examples">
+      <summary class="cursor-pointer">Examples (click one to try it)</summary>
+      <p class="mt-2 font-bold">Generating a seed</p>
+      <ul class="mt-1 space-y-1">
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--count 32">--count 32</button>
+          generates a seed of 32 bytes (256 bits) instead of 16.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--groups 2-of-3">--groups 2-of-3</button>
+          splits the seed into three SSKR shares. Any two of them recover the seed.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--groups 2-of-3 3-of-5 --group-threshold 2">--groups 2-of-3 3-of-5 --group-threshold 2</button>
+          makes two groups of shares. Recovery needs two shares of the first group and three of the second.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--out dice">--out dice</button>
+          shows a single other output format, here dice rolls. Others include <code>cards</code>, <code>btwm</code> and <code>envelope</code>.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--help">--help</button>
+          lists all options and formats.
+        </li>
+      </ul>
+      <p class="mt-2 font-bold">Reading an existing seed</p>
+      <ul class="mt-1 space-y-1">
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in hex fd03ce4e0ecb8b5806a7980320ed0194">--in hex fd03...</button>
+          reads a seed in hex.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in bip39 wonder bunker near budget reward project box vessel add alter document clarify">--in bip39 wonder bunker ...</button>
+          reads BIP-39 words.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in btw zinc apex taco girl beta stub luau hard atom owls monk apex crux wave acid meow monk kite aqua wand">--in btw zinc apex ...</button>
+          reads a seed in Bytewords.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in sskr &quot;tuna next keep gyro idle good able acid able girl peck iced fair void into arch gray quad glow zinc what safe purr work user hawk monk safe girl&quot; &quot;tuna next keep gyro idle good able acid also yank cash aunt lung trip also gray purr monk fund visa solo data waxy hill taco jump brew flap fish&quot;">--in sskr &quot;tuna next ...&quot; &quot;tuna next ...&quot;</button>
+          recovers a seed from SSKR shares in Bytewords. Put every share in quotes.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in sskr &quot;tuna acid epic gyro foxy fair able acid able cook list warm kick toil kick task runs swan edge saga easy tent girl jump draw cook girl silk keno&quot; &quot;tuna acid epic gyro foxy fair able acid acid gush keep door help axis race zone limp song gala lava hard keys free huts exit puff user warm tomb&quot;">--in sskr &quot;tuna acid ...&quot; &quot;tuna acid ...&quot;</button>
+          does the same for shares from earlier versions of this page.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in sskr ur:sskr/goiegdaeadaeglpkidfrvdioahgyqdgwzcwtseprwkurgehnihmn ur:sskr/goiegdaeadadnnkkuthnkptpdlpmdnsekihsqdnsdphtmwbakkcf">--in sskr ur:sskr/... ur:sskr/...</button>
+          recovers a seed from SSKR shares in QR codes.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in sskr ur:crypto-sskr/taadecgofyfraeadaeckltwmkktlkktkrssneesaeyttgljpdwckglskko ur:crypto-sskr/taadecgofyfraeadaoleksjpfskozspmsbsrtofgvamkhdghaaeogunsnn">--in sskr ur:crypto-sskr/... ur:crypto-sskr/...</button>
+          does the same for QR codes from earlier versions of this page.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in envelope ur:envelope/lftpsogdzcaxtoglbasbluhdamosmkaxcxweadmwoyadcsspoeplssrk">--in envelope ur:envelope/...</button>
+          reads the seed from a QR code.
+        </li>
+        <li>
+          <button type="button" class="example font-mono text-left underline decoration-dotted text-blue-800 dark:text-blue-300"
+                  data-arguments="--in seed ur:crypto-seed/oyadgdzcaxtoglbasbluhdamosmkaxcxweadmwhnzcvoox">--in seed ur:crypto-seed/...</button>
+          reads the seed from a QR code of earlier versions of this page. Also reads <code>ur:seed</code>.
+        </li>
+      </ul>
+      <p class="mt-2">
+        The examples for existing seeds use a seed that is public. Never use it for anything real.
+      </p>
+    </details>
     <!-- TODO(Jonas): Change background color to something like amber-200 if we detect problems (e.g., not in airplane mode). -->
     <div class="default-output flex mt-4">
       <code class="w-1/4 p-2 dark:text-white font-bold border rounded">hex</code>

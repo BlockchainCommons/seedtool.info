@@ -346,6 +346,9 @@ async function generate() {
     const showRows = custom => {
         for (const row of document.querySelectorAll(".default-output")) row.hidden = custom;
         document.getElementById("custom-output").hidden = !custom;
+        // Hidden rows don't keep earlier output.
+        const hidden = custom ? Object.keys(OUTPUT_FORMATS) : ["custom"];
+        for (const name of hidden) document.getElementById(`output-${name}`).textContent = "";
     };
 
     let parsed;
@@ -402,6 +405,18 @@ async function generate() {
 let lastRun = Promise.resolve();
 function queueGenerate() {
     lastRun = lastRun.then(generate);
+}
+
+// Puts the arguments of an example into the arguments field, and runs seedtool.
+function useExample(exampleArguments) {
+    const input = document.getElementById("input");
+    const current = input.value.trim();
+    // Arguments that the user typed are not replaced without asking.
+    const examples = Array.from(document.querySelectorAll(".example"), example => example.dataset.arguments);
+    if (current != "" && !examples.includes(current)
+        && !confirm("Replace the current arguments with this example?")) return;
+    input.value = exampleArguments;
+    queueGenerate();
 }
 
 function displayAsQrCode(text) {
@@ -479,6 +494,9 @@ window.addEventListener('load', () => {
         if (result.exitCode == 0) document.getElementById("seedtool-version").textContent = `v${version}`;
     }).catch(error => console.error(error));
     document.getElementById('lets-go').addEventListener('click', queueGenerate);
+    for (const example of document.querySelectorAll('.example')) {
+        example.addEventListener('click', () => useExample(example.dataset.arguments));
+    }
     for (const id of ['entropy', 'input']) {
         document.getElementById(id).addEventListener('keydown', event => {
             if (event.key == 'Enter') queueGenerate();
